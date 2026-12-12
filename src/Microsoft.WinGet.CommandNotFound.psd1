@@ -13,7 +13,7 @@
     VariablesToExport = '*'
     AliasesToExport = @()
 
-    RequiredModules   = @(@{ModuleName = 'Microsoft.WinGet.Client'; ModuleVersion = "1.11.460"; })
+    RequiredModules   = @(@{ModuleName = 'Microsoft.WinGet.Client'; ModuleVersion = "1.29.380"; })
 
     PrivateData = @{
         PSData = @{
