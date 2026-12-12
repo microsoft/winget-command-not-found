@@ -25,6 +25,8 @@ namespace Microsoft.WinGet.CommandNotFound
 
         private bool _warmedUp;
 
+        private int _warmUpStarted;
+
         private WinGetCommandNotFoundFeedbackPredictor()
         {
             var provider = new DefaultObjectPoolProvider();
@@ -64,6 +66,19 @@ namespace Microsoft.WinGet.CommandNotFound
                 return;
             }
 
+            // The warm-up starts on first use instead of here, so a non-interactive
+            // `pwsh -Command` that imports the module from $PROFILE never waits for it on exit.
+            SubsystemManager.RegisterSubsystem(SubsystemKind.FeedbackProvider, this);
+            SubsystemManager.RegisterSubsystem(SubsystemKind.CommandPredictor, this);
+        }
+
+        private void StartWarmUp()
+        {
+            if (Interlocked.Exchange(ref _warmUpStarted, 1) == 1)
+            {
+                return;
+            }
+
             WarmUpAsync().ContinueWith(t =>
             {
                 // GH #20: Find-WinGetPackage (called asynchronously in WarmUpAsync()) may throw.
@@ -73,9 +88,6 @@ namespace Microsoft.WinGet.CommandNotFound
                     _warmedUp = false;
                 }
             });
-
-            SubsystemManager.RegisterSubsystem(SubsystemKind.FeedbackProvider, this);
-            SubsystemManager.RegisterSubsystem(SubsystemKind.CommandPredictor, this);
         }
 
         public void OnRemove(PSModuleInfo psModuleInfo)
@@ -112,6 +124,8 @@ namespace Microsoft.WinGet.CommandNotFound
         /// </summary>
         public FeedbackItem? GetFeedback(FeedbackContext context, CancellationToken token)
         {
+            StartWarmUp();
+
             var target = (string)context.LastError!.TargetObject;
             if (target is null)
             {
@@ -194,6 +208,9 @@ namespace Microsoft.WinGet.CommandNotFound
 
         public SuggestionPackage GetSuggestion(PredictionClient client, PredictionContext context, CancellationToken cancellationToken)
         {
+            // Asked for on each keystroke in an interactive session, so the cache is warm before a command is missing.
+            StartWarmUp();
+
             if (_candidates.Count() > 0)
             {
                 string input = context.InputAst.Extent.Text;
